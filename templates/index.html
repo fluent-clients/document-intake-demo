@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Document Intelligence — AI-Powered Intake</title>
+<style>
+/* ── Reset & Base ─────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0a0e17;
+  --surface: rgba(255,255,255,0.04);
+  --surface-hover: rgba(255,255,255,0.07);
+  --glass: rgba(255,255,255,0.06);
+  --glass-border: rgba(255,255,255,0.10);
+  --text: #e8eaed;
+  --text-dim: #8b92a0;
+  --accent: #6c8aff;
+  --accent-glow: rgba(108,138,255,0.25);
+  --success: #34d399;
+  --success-bg: rgba(52,211,153,0.12);
+  --warning: #fbbf24;
+  --warning-bg: rgba(251,191,36,0.12);
+  --danger: #f87171;
+  --danger-bg: rgba(248,113,113,0.12);
+  --radius: 14px;
+  --radius-sm: 8px;
+}
+
+html { font-size: 16px; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Ambient Background ───────────────────────────────────────── */
+body::before {
+  content: '';
+  position: fixed;
+  top: -40%; left: -20%;
+  width: 80vw; height: 80vw;
+  background: radial-gradient(circle, rgba(108,138,255,0.06) 0%, transparent 65%);
+  pointer-events: none;
+  z-index: 0;
+}
+body::after {
+  content: '';
+  position: fixed;
+  bottom: -30%; right: -15%;
+  width: 70vw; height: 70vw;
+  background: radial-gradient(circle, rgba(52,211,153,0.04) 0%, transparent 60%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Layout ───────────────────────────────────────────────────── */
+.container {
+  position: relative;
+  z-index: 1;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 48px 24px 80px;
+}
+
+/* ── Header ───────────────────────────────────────────────────── */
+.header {
+  text-align: center;
+  margin-bottom: 40px;
+}
+.header-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px; height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--accent), #a78bfa);
+  margin-bottom: 20px;
+  box-shadow: 0 8px 32px var(--accent-glow);
+}
+.header-icon svg { width: 28px; height: 28px; fill: #fff; }
+.header h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  background: linear-gradient(135deg, #fff 30%, var(--accent));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.header p {
+  color: var(--text-dim);
+  font-size: 1.05rem;
+  margin-top: 8px;
+}
+
+/* ── Upload Zone ──────────────────────────────────────────────── */
+.upload-zone {
+  border: 2px dashed var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 52px 32px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  position: relative;
+  overflow: hidden;
+}
+.upload-zone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(108,138,255,0.03), rgba(52,211,153,0.02));
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.upload-zone:hover,
+.upload-zone.drag-over {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  box-shadow: 0 0 40px var(--accent-glow);
+}
+.upload-zone:hover::before,
+.upload-zone.drag-over::before { opacity: 1; }
+
+.upload-icon {
+  width: 52px; height: 52px;
+  margin: 0 auto 16px;
+  border-radius: 14px;
+  background: var(--glass);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.25s;
+}
+.upload-zone:hover .upload-icon { transform: translateY(-2px); }
+.upload-icon svg { width: 24px; height: 24px; stroke: var(--accent); fill: none; stroke-width: 1.8; }
+
+.upload-zone h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+  position: relative;
+}
+.upload-zone p {
+  color: var(--text-dim);
+  font-size: 0.88rem;
+  position: relative;
+}
+.upload-zone .browse-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+#file-input { display: none; }
+
+/* ── Processing State ─────────────────────────────────────────── */
+.processing-bar {
+  display: none;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 24px;
+  margin-top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+}
+.processing-bar.active { display: flex; }
+
+.spinner {
+  width: 22px; height: 22px;
+  border: 2.5px solid var(--glass-border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.processing-bar .text {
+  font-size: 0.92rem;
+  color: var(--text-dim);
+}
+.processing-bar .filename {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* ── Results ──────────────────────────────────────────────────── */
+#results { margin-top: 28px; display: flex; flex-direction: column; gap: 20px; }
+
+.result-card {
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 28px;
+  animation: slideUp 0.4s ease;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--glass-border);
+}
+.result-header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Type badge */
+.type-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.type-badge.tax       { background: rgba(108,138,255,0.15); color: #8ba4ff; }
+.type-badge.financial { background: rgba(52,211,153,0.15);  color: #5ee7ad; }
+.type-badge.legal     { background: rgba(168,85,247,0.15);  color: #c084fc; }
+.type-badge.identity  { background: rgba(251,191,36,0.15);  color: #fcd34d; }
+.type-badge.other     { background: rgba(148,163,184,0.15); color: #94a3b8; }
+
+.result-filename {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Confidence meter */
+.confidence-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.confidence-bar-outer {
+  width: 100px;
+  height: 6px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.confidence-bar-inner {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.6s ease;
+}
+.confidence-bar-inner.high   { background: var(--success); }
+.confidence-bar-inner.medium { background: var(--warning); }
+.confidence-bar-inner.low    { background: var(--danger); }
+.confidence-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-width: 36px;
+  text-align: right;
+}
+.confidence-label.high   { color: var(--success); }
+.confidence-label.medium { color: var(--warning); }
+.confidence-label.low    { color: var(--danger); }
+
+/* Summary */
+.result-summary {
+  font-size: 0.95rem;
+  color: var(--text-dim);
+  margin-bottom: 20px;
+  line-height: 1.65;
+  padding: 14px 16px;
+  background: rgba(108,138,255,0.04);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+/* Fields table */
+.fields-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin-bottom: 16px;
+}
+.fields-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  padding: 0 14px 10px;
+}
+.fields-table td {
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  border-top: 1px solid rgba(255,255,255,0.04);
+}
+.fields-table tr:first-child td { border-top: 1px solid var(--glass-border); }
+.fields-table tr:last-child td { border-bottom: 1px solid var(--glass-border); }
+.fields-table .field-label {
+  color: var(--text-dim);
+  font-weight: 500;
+  width: 40%;
+}
+.fields-table .field-value {
+  color: var(--text);
+  font-weight: 400;
+  font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  font-size: 0.85rem;
+  word-break: break-word;
+}
+
+/* Flags */
+.flags { display: flex; flex-wrap: wrap; gap: 8px; }
+.flag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.flag-badge svg {
+  width: 14px; height: 14px;
+  stroke: currentColor; fill: none; stroke-width: 2;
+}
+
+/* ── Error Card ───────────────────────────────────────────────── */
+.error-card {
+  background: var(--danger-bg);
+  border: 1px solid rgba(248,113,113,0.25);
+  border-radius: var(--radius-sm);
+  padding: 18px 22px;
+  color: var(--danger);
+  font-size: 0.92rem;
+  animation: slideUp 0.4s ease;
+}
+
+/* ── Empty State ──────────────────────────────────────────────── */
+.empty-state {
+  text-align: center;
+  padding: 36px 20px;
+  color: var(--text-dim);
+  font-size: 0.88rem;
+  opacity: 0.6;
+}
+.empty-state-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.empty-state-dots span {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--glass-border);
+  animation: pulse-dot 2s ease infinite;
+}
+.empty-state-dots span:nth-child(2) { animation-delay: 0.3s; }
+.empty-state-dots span:nth-child(3) { animation-delay: 0.6s; }
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.3; }
+  50%      { opacity: 0.8; }
+}
+
+/* ── Footer ───────────────────────────────────────────────────── */
+.footer {
+  text-align: center;
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 1px solid var(--glass-border);
+}
+.footer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  letter-spacing: 0.3px;
+}
+.footer-badge .dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 8px var(--success);
+  animation: pulse-dot 2s ease infinite;
+}
+
+/* ── Responsive ───────────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .container { padding: 28px 16px 60px; }
+  .header h1 { font-size: 1.55rem; }
+  .upload-zone { padding: 36px 20px; }
+  .result-card { padding: 20px; }
+  .result-header { flex-direction: column; align-items: flex-start; }
+  .confidence-wrap { width: 100%; }
+  .confidence-bar-outer { flex: 1; }
+  .fields-table .field-label { width: 45%; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ── Header ──────────────────────────────────────────────── -->
+  <div class="header">
+    <div class="header-icon">
+      <svg viewBox="0 0 24 24"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" stroke="#fff" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <h1>Document Intelligence</h1>
+    <p>AI-Powered Document Classification &amp; Extraction</p>
+  </div>
+
+  <!-- ── Upload Zone ─────────────────────────────────────────── -->
+  <div class="upload-zone" id="upload-zone">
+    <div class="upload-icon">
+      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </div>
+    <h3>Drop your document here</h3>
+    <p>or <span class="browse-link">browse files</span> &mdash; PDF, PNG, JPG accepted</p>
+    <input type="file" id="file-input" accept=".pdf,.png,.jpg,.jpeg">
+  </div>
+
+  <!-- ── Processing Bar ──────────────────────────────────────── -->
+  <div class="processing-bar" id="processing-bar">
+    <div class="spinner"></div>
+    <div class="text">Analyzing <span class="filename" id="processing-filename">document</span>&hellip;</div>
+  </div>
+
+  <!-- ── Results ─────────────────────────────────────────────── -->
+  <div id="results">
+    <div class="empty-state" id="empty-state">
+      <div class="empty-state-dots"><span></span><span></span><span></span></div>
+      Upload a document to see AI-powered analysis
+    </div>
+  </div>
+
+  <!-- ── Footer ──────────────────────────────────────────────── -->
+  <div class="footer">
+    <div class="footer-badge">
+      <span class="dot"></span>
+      Powered by Fluent AI
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ================================================================
+   Document Intelligence — Client Logic
+   ================================================================ */
+(function() {
+  const zone      = document.getElementById('upload-zone');
+  const fileInput = document.getElementById('file-input');
+  const procBar   = document.getElementById('processing-bar');
+  const procName  = document.getElementById('processing-filename');
+  const results   = document.getElementById('results');
+  const empty     = document.getElementById('empty-state');
+
+  // ── Drag & Drop ─────────────────────────────────────────────
+  zone.addEventListener('click', () => fileInput.click());
+
+  zone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    zone.classList.add('drag-over');
+  });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zone.classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (files.length > 0) handleFile(files[0]);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length > 0) {
+      handleFile(fileInput.files[0]);
+      fileInput.value = '';            // allow re-upload of same file
+    }
+  });
+
+  // ── File Processing ─────────────────────────────────────────
+  async function handleFile(file) {
+    // Validate extension
+    const ext = file.name.split('.').pop().toLowerCase();
+    const allowed = ['pdf', 'png', 'jpg', 'jpeg'];
+    if (!allowed.includes(ext)) {
+      showError('Unsupported file type. Please upload a PDF, PNG, or JPG.');
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      showError('File too large. Maximum size is 20 MB.');
+      return;
+    }
+
+    // Show processing
+    procName.textContent = file.name;
+    procBar.classList.add('active');
+
+    // Hide empty state
+    if (empty) empty.style.display = 'none';
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const resp = await fetch('/process', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await resp.json();
+      procBar.classList.remove('active');
+
+      if (data.error) {
+        showError(data.error);
+        return;
+      }
+
+      renderResult(data);
+    } catch (err) {
+      procBar.classList.remove('active');
+      showError('Network error. Make sure the server is running and try again.');
+    }
+  }
+
+  // ── Render Result Card ──────────────────────────────────────
+  function renderResult(data) {
+    const card = document.createElement('div');
+    card.className = 'result-card';
+
+    // Determine badge category
+    const badgeClass = getBadgeClass(data.type);
+    const confClass  = data.confidence >= 80 ? 'high' : data.confidence >= 55 ? 'medium' : 'low';
+
+    // Header
+    let html = `
+      <div class="result-header">
+        <div class="result-header-left">
+          <span class="type-badge ${badgeClass}">${escHtml(data.type)}</span>
+          <span class="result-filename">${escHtml(data.filename || 'document')}</span>
+        </div>
+        <div class="confidence-wrap">
+          <div class="confidence-bar-outer">
+            <div class="confidence-bar-inner ${confClass}" style="width:${data.confidence}%"></div>
+          </div>
+          <span class="confidence-label ${confClass}">${data.confidence}%</span>
+        </div>
+      </div>
+    `;
+
+    // Summary
+    if (data.summary) {
+      html += `<div class="result-summary">${escHtml(data.summary)}</div>`;
+    }
+
+    // Fields
+    if (data.fields && data.fields.length > 0) {
+      html += `<table class="fields-table">
+        <thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>`;
+      for (const f of data.fields) {
+        html += `<tr>
+          <td class="field-label">${escHtml(f.label)}</td>
+          <td class="field-value">${escHtml(f.value)}</td>
+        </tr>`;
+      }
+      html += `</tbody></table>`;
+    }
+
+    // Flags
+    if (data.flags && data.flags.length > 0) {
+      html += `<div class="flags">`;
+      for (const flag of data.flags) {
+        html += `<span class="flag-badge">
+          <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          ${escHtml(flag)}
+        </span>`;
+      }
+      html += `</div>`;
+    }
+
+    card.innerHTML = html;
+    results.insertBefore(card, results.firstChild);
+  }
+
+  // ── Error ───────────────────────────────────────────────────
+  function showError(msg) {
+    if (empty) empty.style.display = 'none';
+    const el = document.createElement('div');
+    el.className = 'error-card';
+    el.textContent = msg;
+    results.insertBefore(el, results.firstChild);
+    // Auto-dismiss after 8 seconds
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 8000);
+  }
+
+  // ── Helpers ─────────────────────────────────────────────────
+  function getBadgeClass(type) {
+    if (!type) return 'other';
+    const t = type.toLowerCase();
+    if (t.includes('w-2') || t.includes('1099') || t.includes('tax'))   return 'tax';
+    if (t.includes('bank') || t.includes('invoice') || t.includes('receipt') ||
+        t.includes('p&l') || t.includes('balance'))                      return 'financial';
+    if (t.includes('engagement') || t.includes('letter'))                return 'legal';
+    if (t.includes('id') || t.includes('passport') || t.includes('utility')) return 'identity';
+    return 'other';
+  }
+
+  function escHtml(str) {
+    if (typeof str !== 'string') str = String(str);
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+})();
+</script>
+</body>
+</html>
